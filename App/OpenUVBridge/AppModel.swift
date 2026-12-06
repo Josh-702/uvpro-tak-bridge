@@ -423,45 +423,49 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var channelBodies: [Int: Data] = [:]
     private var auditURL: URL { configURL.deletingLastPathComponent().appendingPathComponent("encryption-audit.txt") }
 
-    func radioControlReady() {
-        radioPanel.control = true
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert]) { _, _ in }
-        let next = UNNotificationAction(identifier: "channel.next", title: "Next channel", options: [])
-        let previous = UNNotificationAction(identifier: "channel.previous", title: "Previous channel", options: [])
-        center.setNotificationCategories([
-            UNNotificationCategory(identifier: "radio.channel", actions: [previous, next], intentIdentifiers: []),
-        ])
-        let content = UNMutableNotificationContent()
-        content.title = "Open UV Bridge"
-        content.body = "Use Next channel or Previous channel without leaving iTAK."
-        content.categoryIdentifier = "radio.channel"
-        center.add(UNNotificationRequest(identifier: "radio.channel", content: content, trigger: nil))
-        radio.send(BenshiRadio.readSettingsRequest())
+    nonisolated func radioControlReady() {
+        MainActor.assumeIsolated {
+            self.radioPanel.control = true
+            let center = UNUserNotificationCenter.current()
+            center.requestAuthorization(options: [.alert]) { _, _ in }
+            let next = UNNotificationAction(identifier: "channel.next", title: "Next channel", options: [])
+            let previous = UNNotificationAction(identifier: "channel.previous", title: "Previous channel", options: [])
+            center.setNotificationCategories([
+                UNNotificationCategory(identifier: "radio.channel", actions: [previous, next], intentIdentifiers: []),
+            ])
+            let content = UNMutableNotificationContent()
+            content.title = "Open UV Bridge"
+            content.body = "Use Next channel or Previous channel without leaving iTAK."
+            content.categoryIdentifier = "radio.channel"
+            center.add(UNNotificationRequest(identifier: "radio.channel", content: content, trigger: nil))
+            self.radio.send(BenshiRadio.readSettingsRequest())
+        }
     }
 
-    func radioControl(_ message: BenshiMessage) {
-        if let status = BenshiRadio.status(from: message) {
-            radioPanel.channel = "Channel \(status.channelID)\(status.transmitting ? " TX" : "")\(status.receiving ? " RX" : "")"
-        }
-        if let battery = BenshiRadio.batteryPercent(from: message) {
-            radioPanel.battery = "Battery \(battery)%"
-        }
-        if let volume = BenshiRadio.volume(from: message) {
-            radioPanel.volume = volume
-        }
-        if message.isReply, message.command == BenshiCommand.readSettings, message.body.count > 1 {
-            settingsBody = message.body.dropFirst()
-        }
-        if let channel = BenshiRadio.channel(from: message), message.body.count > 1 {
-            channelBodies[channel.id] = message.body.dropFirst()
-            if let index = radioPanel.channels.firstIndex(where: { $0.id == channel.id }) {
-                radioPanel.channels[index] = channel
-            } else {
-                radioPanel.channels.append(channel)
-                radioPanel.channels.sort { $0.id < $1.id }
+    nonisolated func radioControl(_ message: BenshiMessage) {
+        MainActor.assumeIsolated {
+            if let status = BenshiRadio.status(from: message) {
+                self.radioPanel.channel = "Channel \(status.channelID)\(status.transmitting ? " TX" : "")\(status.receiving ? " RX" : "")"
             }
-            radioPanel.callingWarning = radioPanel.callingWarning || TeamPolicy.isNationalAPRSCallingFrequency(megahertz: channel.receiveMHz)
+            if let battery = BenshiRadio.batteryPercent(from: message) {
+                self.radioPanel.battery = "Battery \(battery)%"
+            }
+            if let volume = BenshiRadio.volume(from: message) {
+                self.radioPanel.volume = volume
+            }
+            if message.isReply, message.command == BenshiCommand.readSettings, message.body.count > 1 {
+                self.settingsBody = message.body.dropFirst()
+            }
+            if let channel = BenshiRadio.channel(from: message), message.body.count > 1 {
+                self.channelBodies[channel.id] = message.body.dropFirst()
+                if let index = self.radioPanel.channels.firstIndex(where: { $0.id == channel.id }) {
+                    self.radioPanel.channels[index] = channel
+                } else {
+                    self.radioPanel.channels.append(channel)
+                    self.radioPanel.channels.sort { $0.id < $1.id }
+                }
+                self.radioPanel.callingWarning = self.radioPanel.callingWarning || TeamPolicy.isNationalAPRSCallingFrequency(megahertz: channel.receiveMHz)
+            }
         }
     }
 

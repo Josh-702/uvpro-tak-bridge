@@ -57,41 +57,47 @@ jobs:
 
   ios:
     name: iOS compile and TestFlight
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Select Xcode 26
+      - name: Select Xcode 27.2
         run: |
           set -euo pipefail
-          if [ -d /Applications/Xcode_26.3.app ]; then
-            sudo xcode-select -s /Applications/Xcode_26.3.app
-          elif [ -d /Applications/Xcode_26.2.app ]; then
-            sudo xcode-select -s /Applications/Xcode_26.2.app
-          elif [ -d /Applications/Xcode_26.1.1.app ]; then
-            sudo xcode-select -s /Applications/Xcode_26.1.1.app
-          elif [ -d /Applications/Xcode_26.0.1.app ]; then
-            sudo xcode-select -s /Applications/Xcode_26.0.1.app
-          else
-            echo "Xcode 26 is not installed on this runner. App Store Connect rejects the iOS 18 SDK."
+          if [ ! -d /Applications/Xcode_27.2.app ]; then
+            echo "Xcode 27.2 is not installed on this runner."
             ls /Applications | grep Xcode || true
             exit 1
           fi
+          sudo xcode-select -s /Applications/Xcode_27.2.app
           xcodebuild -version
+          xcodebuild -showsdks
       - name: Generate the Xcode project
         run: |
           brew install xcodegen
           xcodegen generate
       - name: Compile the iOS app without signing
         run: |
+          set -euo pipefail
           xcodebuild \
             -project OpenUVBridge.xcodeproj \
             -scheme OpenUVBridge \
             -destination 'generic/platform=iOS' \
             -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO \
             build
+          APP="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/OpenUVBridge.app"
+          SDK=$(defaults read "$APP/Info" DTSDKName)
+          echo "DTSDKName=$SDK"
+          case "$SDK" in
+            iphoneos27.*) ;;
+            *)
+              echo "Expected DTSDKName iphoneos27.x, got $SDK"
+              exit 1
+              ;;
+          esac
       - name: See whether TestFlight secrets are configured
         id: signing
         env:
@@ -104,8 +110,15 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "TestFlight secrets are not set yet. The compile above is the check. See docs/RELEASE-NO-MAC.md."
           fi
+      # TestFlight only on main or a manual run. A pull request or a push to
+      # this branch must not upload. Fastlane setup_ci already creates its
+      # signing keychain with an empty password, which is required on the
+      # xcode-27 image (actions/runner-images#14837).
       - name: Check the certificates repo
-        if: steps.signing.outputs.ready == 'true'
+        if: >-
+          steps.signing.outputs.ready == 'true' &&
+          (github.event_name == 'workflow_dispatch' ||
+           (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -116,7 +129,10 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash scripts/ci/check-certs-repo.sh
       - name: Upload to TestFlight
-        if: steps.signing.outputs.ready == 'true'
+        if: >-
+          steps.signing.outputs.ready == 'true' &&
+          (github.event_name == 'workflow_dispatch' ||
+           (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
