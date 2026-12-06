@@ -91,6 +91,57 @@ final class TeamTests: XCTestCase {
         XCTAssertTrue(OperatorHint.emergencyEncryptionWarning.contains("97.113"))
         XCTAssertTrue(OperatorHint.emergencyEncryptionWarning.contains("97.403"))
         XCTAssertTrue(OperatorHint.part97Clear.contains("callsign"))
+        XCTAssertTrue(OperatorHint.teamKeyShareWarning.contains("Anyone who scans"))
+        XCTAssertTrue(OperatorHint.teamKeyShareWarning.contains("encrypted traffic"))
+        XCTAssertFalse(OperatorHint.teamKeyShareWarning.contains("UVBKEY1"))
+    }
+
+    func testTeamKeyShareRoundTripAndMalformedInput() throws {
+        let bytes = Data((0..<32).map { UInt8(($0 * 17 + 251) & 0xFF) })
+        let key = TeamKey(bytes: bytes)
+        let text = key.shareText
+        XCTAssertTrue(text.hasPrefix("UVBKEY1."))
+        XCTAssertFalse(text.contains(" "))
+        let parsed = try XCTUnwrap(TeamKey.parseShareText(text))
+        XCTAssertEqual(parsed, key)
+        XCTAssertEqual(parsed.bytes, bytes)
+        XCTAssertEqual(parsed.id, key.id)
+        XCTAssertEqual(parsed.checkCode, key.checkCode)
+        XCTAssertEqual(key.checkCode.count, 9)
+        XCTAssertEqual(key.checkCode.filter { $0 == " " }.count, 1)
+        XCTAssertEqual(key.checkCode.replacingOccurrences(of: " ", with: ""), Hex.encode(key.id))
+
+        let wrapped = text.enumerated().map { index, character in
+            index > 0 && index.isMultiple(of: 12) ? "\n\(character)" : String(character)
+        }.joined()
+        XCTAssertEqual(TeamKey.parseShareText(" \n\(wrapped)\t"), key)
+
+        let plain = Data("team channel".utf8)
+        let sealed = try XCTUnwrap(EmergencyFrame.seal(plaintext: plain, key: key, mode: .team, enabled: true))
+        XCTAssertTrue(sealed.starts(with: EmergencyFrame.magic))
+        let onAirID = sealed.subdata(in: EmergencyFrame.magic.count..<(EmergencyFrame.magic.count + 4))
+        XCTAssertEqual(onAirID, key.id)
+        XCTAssertEqual(EmergencyFrame.open(sealed: sealed, keys: [parsed]), plain)
+        XCTAssertNil(TeamKey.parseShareText(String(decoding: sealed, as: UTF8.self)))
+
+        let other = TeamKey(bytes: Data(repeating: 9, count: 32))
+        XCTAssertNotEqual(other.checkCode, key.checkCode)
+        XCTAssertNil(TeamKey.parseShareText(""))
+        XCTAssertNil(TeamKey.parseShareText("UVBKEY1"))
+        XCTAssertNil(TeamKey.parseShareText("UVBKEY1."))
+        XCTAssertNil(TeamKey.parseShareText("UVBKEY1.."))
+        XCTAssertNil(TeamKey.parseShareText("not a key"))
+        XCTAssertNil(TeamKey.parseShareText("UVBKEY2.\(key.id.base64EncodedString()).\(key.bytes.base64EncodedString())"))
+        XCTAssertNil(TeamKey.parseShareText("UVBKEY1.%%%%.%%%%"))
+        XCTAssertNil(TeamKey.parseShareText(text + ".extra"))
+        XCTAssertNil(TeamKey.parseShareText("UVBKEY1.\(key.id.base64EncodedString())."))
+        XCTAssertNil(TeamKey.parseShareText("UVBKEY1.\(other.id.base64EncodedString()).\(key.bytes.base64EncodedString())"))
+        let short = Data(repeating: 1, count: 16)
+        let shortKey = TeamKey(bytes: short)
+        XCTAssertNil(TeamKey.parseShareText("UVBKEY1.\(shortKey.id.base64EncodedString()).\(short.base64EncodedString())"))
+        var damaged = Array(text)
+        damaged[text.count / 2] = "!"
+        XCTAssertNil(TeamKey.parseShareText(String(damaged)))
     }
 
     private func kiss(_ source: String, _ comment: String) -> Data {

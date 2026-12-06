@@ -42,7 +42,8 @@ The build itself is produced in the cloud. [RELEASE-NO-MAC.md](RELEASE-NO-MAC.md
 
 - The bundle id is `net.wa7brm.openuvbridge`.
 - Export compliance is already set: the app uses no non-exempt encryption. The radio path is cleartext. TLS is the standard stack.
-- Privacy strings cover Bluetooth, location, and the local network.
+- Privacy strings cover Bluetooth, location, the local network, and the camera. The camera is used only to scan a teammate's team-key QR code.
+- Two phones: show the team key QR on one, scan it on the other, and confirm the check codes match before replacing. Confirm a sealed payload from the first phone opens on the second. Confirm a malformed paste is rejected and the stored key is unchanged. Do not photograph the QR.
 - Background modes are `bluetooth-central` and `location`. In the review notes, say the app must stay connected to a Bluetooth TNC and beacon the operator's position.
 - The data package contains no upstream host, no certificate, and no password.
 - Your callsign is not the default. The field ships blank.

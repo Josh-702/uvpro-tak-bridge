@@ -50,6 +50,12 @@ The same service is what Mobilinkd, PicoAPRS, the VR-N76, and the GA-5WB adverti
 
 Bytes are a KISS stream, then AX.25 UI, then APRS. Parsed traffic includes uncompressed and compressed positions, Mic-E, objects, items, status, and messages with ack and retry. APRS messages are limited to 67 characters. The default beacon path is `WIDE1-1,WIDE2-1`. SmartBeaconing paces position beacons. The callsign field starts blank.
 
+## Team key
+
+The team key is 32 random bytes. The phone creates one the first time emergency encryption is turned on, or when the operator taps New team key. Up to four keys are kept, newest first, so a phone can still open a packet sealed with the previous key. The bytes live in the keychain under the account `team-keys`. The audit file records only that encryption was enabled or disabled.
+
+iOS Settings shows the current key as a QR code of the `UVBKEY1` share text, scans another phone's code with the camera, or accepts a paste. Import shows the check code and asks before saving. When a key is already stored, that confirmation shows both check codes and the button says Replace. The QR is marked privacy-sensitive and is hidden while the screen is recorded or mirrored. The raw key is not placed in the log. `NSCameraUsageDescription` is the camera prompt. The on-air bytes are still the format in [ON-AIR-FORMAT.md](ON-AIR-FORMAT.md).
+
 ## CoT
 
 An APRS station becomes a CoT event. The uid is `APRS-<call>-<ssid>`. The symbol picks a 2525 type for the iTAK icon. The comment is the remarks. Positions go stale in 30 minutes, objects in 60. APRS messages become GeoChat, and a GeoChat the operator addresses to a callsign becomes an APRS message. All Chat is not sent to RF.
@@ -60,4 +66,4 @@ Upstream TLS is for the operator's server only. Client certificates come from an
 
 ## Where the code lives
 
-`UVBridgeCore` is pure Swift: KISS, AX.25, APRS, CoT, the Part 97 guard, the mode machine, and the data-package zip. It builds on Linux. The iOS target adds Core Bluetooth, Network.framework, and Core Location. The Android app is Kotlin in this same repo. It uses BLE KISS and, when that service is missing, Bluetooth Classic SPP. iOS cannot open SPP. After the bytes leave the radio they are the format in [ON-AIR-FORMAT.md](ON-AIR-FORMAT.md). `testdata/on-air-vectors.json` is loaded by both `swift test` and `./gradlew test`.
+`UVBridgeCore` is pure Swift: KISS, AX.25, APRS, CoT, the Part 97 guard, the mode machine, and the data-package zip. It builds on Linux. The iOS target adds Core Bluetooth, Network.framework, Core Location, and the camera. The Android app is Kotlin in this same repo. It uses BLE KISS and, when that service is missing, Bluetooth Classic SPP. iOS cannot open SPP. After the bytes leave the radio they are the format in [ON-AIR-FORMAT.md](ON-AIR-FORMAT.md). `testdata/on-air-vectors.json` is loaded by both `swift test` and `./gradlew test`.

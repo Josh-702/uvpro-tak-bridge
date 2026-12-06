@@ -206,10 +206,51 @@ struct LogView: View {
     }
 }
 
+private struct PendingTeamKey {
+    var shareText: String
+    var title: String
+    var message: String
+    var confirmTitle: String
+    var destructive: Bool
+}
+
+private enum SettingsDialog {
+    case emergency
+    case rotate
+    case pending(PendingTeamKey)
+    case notice(String)
+
+    var title: String {
+        switch self {
+        case .emergency: "Emergency encryption"
+        case .rotate: "Create a new team key?"
+        case .pending(let pending): pending.title
+        case .notice: "Team key"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .emergency:
+            OperatorHint.emergencyEncryptionWarning
+        case .rotate:
+            "Phones that still have the current key cannot read new traffic until they scan this one. The previous key stays on this phone so older packets still open."
+        case .pending(let pending):
+            pending.message
+        case .notice(let text):
+            text
+        }
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var importing = false
-    @State private var showEmergencyWarning = false
+    @State private var showTeamKey = false
+    @State private var showScanner = false
+    @State private var showPaste = false
+    @State private var queuedImport: String?
+    @State private var dialog: SettingsDialog?
 
     var body: some View {
         Form {
@@ -231,11 +272,30 @@ struct SettingsView: View {
                     Toggle("Emergency encryption", isOn: Binding(
                         get: { model.emergencyEncryption },
                         set: { enabled in
-                            if enabled { showEmergencyWarning = true }
+                            if enabled { dialog = .emergency }
                             else { model.setEmergencyEncryption(false) }
                         }
                     ))
-                    Button("New team key") { model.rotateTeamKey() }
+                    if model.teamKeyCheckCode.isEmpty {
+                        Text("This phone has no team key yet. Turn on emergency encryption, or create a key, then show the QR so the team can share it.")
+                            .font(.footnote)
+                    } else {
+                        Text("Check code \(model.teamKeyCheckCode)")
+                            .font(.body.monospaced())
+                        Text(OperatorHint.teamKeyCheckHint)
+                            .font(.footnote)
+                    }
+                    Button("Show team key QR") { showTeamKey = true }
+                        .disabled(model.teamKeyShareText() == nil)
+                    Button("Scan a team key") { showScanner = true }
+                    Button("Paste a team key") { showPaste = true }
+                    Button("New team key") {
+                        if model.teamKeyCheckCode.isEmpty {
+                            model.rotateTeamKey()
+                        } else {
+                            dialog = .rotate
+                        }
+                    }
                     if !model.encryptionLog.isEmpty {
                         Text(model.encryptionLog).font(.caption2.monospaced())
                     }
@@ -322,11 +382,46 @@ struct SettingsView: View {
             model.saveSettings()
         }
         .onChange(of: model.teamChannel) { _, _ in model.saveSettings() }
-        .alert("Emergency encryption", isPresented: $showEmergencyWarning) {
-            Button("Enable", role: .destructive) { model.setEmergencyEncryption(true) }
-            Button("Cancel", role: .cancel) { model.emergencyEncryption = false }
-        } message: {
-            Text(OperatorHint.emergencyEncryptionWarning)
+        .alert(
+            Text(dialog?.title ?? ""),
+            isPresented: Binding(get: { dialog != nil }, set: { if !$0 { dialog = nil } }),
+            presenting: dialog
+        ) { dialog in
+            switch dialog {
+            case .emergency:
+                Button("Enable", role: .destructive) { model.setEmergencyEncryption(true) }
+                Button("Cancel", role: .cancel) { model.emergencyEncryption = false }
+            case .rotate:
+                Button("Create", role: .destructive) { model.rotateTeamKey() }
+                Button("Cancel", role: .cancel) {}
+            case .pending(let pending):
+                if pending.destructive {
+                    Button(pending.confirmTitle, role: .destructive) { model.importTeamKey(pending.shareText) }
+                } else {
+                    Button(pending.confirmTitle) { model.importTeamKey(pending.shareText) }
+                }
+                Button("Cancel", role: .cancel) {}
+            case .notice:
+                Button("OK", role: .cancel) {}
+            }
+        } message: { dialog in
+            Text(dialog.message)
+        }
+        .sheet(isPresented: $showTeamKey) {
+            if let shareText = model.teamKeyShareText() {
+                TeamKeyShareSheet(shareText: shareText, checkCode: model.teamKeyCheckCode)
+            }
+        }
+        .sheet(isPresented: $showScanner, onDismiss: consumeQueuedImport) {
+            TeamKeyScannerSheet { code in
+                queuedImport = code
+                showScanner = false
+            }
+        }
+        .sheet(isPresented: $showPaste, onDismiss: consumeQueuedImport) {
+            TeamKeyPasteSheet { text in
+                queuedImport = text
+            }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.zip]) { result in
             guard case .success(let url) = result else { return }
@@ -335,6 +430,37 @@ struct SettingsView: View {
             if let data = try? Data(contentsOf: url) {
                 model.importServerPackage(data)
             }
+        }
+    }
+
+    private func consumeQueuedImport() {
+        guard let queuedImport else { return }
+        self.queuedImport = nil
+        guard let key = TeamKey.parseShareText(queuedImport) else {
+            dialog = .notice("That is not a team key. Nothing was changed.")
+            return
+        }
+        if model.isCurrentTeamKey(key.shareText) {
+            dialog = .notice("This phone already has that team key. Check code \(key.checkCode).")
+            return
+        }
+        let current = model.teamKeyCheckCode
+        if current.isEmpty {
+            dialog = .pending(PendingTeamKey(
+                shareText: key.shareText,
+                title: "Save this team key?",
+                message: "The check code is \(key.checkCode). Compare it with the other phone before saving. Anyone with this key can read the team's encrypted traffic.",
+                confirmTitle: "Save",
+                destructive: false
+            ))
+        } else {
+            dialog = .pending(PendingTeamKey(
+                shareText: key.shareText,
+                title: "Replace the team key?",
+                message: "This phone's check code is \(current). The new check code is \(key.checkCode). Compare them before replacing. Anyone with this key can read the team's encrypted traffic. The previous key stays on this phone so older packets still open.",
+                confirmTitle: "Replace",
+                destructive: true
+            ))
         }
     }
 }

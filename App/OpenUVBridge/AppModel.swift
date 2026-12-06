@@ -25,6 +25,9 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var rosterEntry = ""
     @Published var emergencyEncryption = false
     @Published var encryptionLog = ""
+    /// Check code of the current team key. Empty when this phone has no key.
+    /// The code is the key id, not the key, and it is safe to read aloud.
+    @Published private(set) var teamKeyCheckCode = ""
     @Published var radioPanel = RadioPanel()
     @Published var comment = ""
     @Published var symbol = "["
@@ -518,6 +521,7 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         if enabled && engine.emergencyKeys.isEmpty {
             engine.emergencyKeys = [TeamKey.generate()]
             saveTeamKeys()
+            noteTeamKeyChanged()
         }
         emergencyEncryption = enabled
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(enabled ? "enabled" : "disabled")\n"
@@ -532,12 +536,21 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         engine.emergencyKeys.first?.shareText
     }
 
-    func importTeamKey(_ text: String) {
-        guard let key = TeamKey.parseShareText(text) else { return }
+    func isCurrentTeamKey(_ text: String) -> Bool {
+        guard let key = TeamKey.parseShareText(text), let current = engine.emergencyKeys.first else { return false }
+        return key == current
+    }
+
+    /// The audit log records only that encryption was switched. It does not record the key.
+    @discardableResult
+    func importTeamKey(_ text: String) -> Bool {
+        guard let key = TeamKey.parseShareText(text) else { return false }
         var keys = engine.emergencyKeys.filter { $0.id != key.id }
         keys.insert(key, at: 0)
         engine.emergencyKeys = Array(keys.prefix(4))
         saveTeamKeys()
+        noteTeamKeyChanged()
+        return true
     }
 
     func rotateTeamKey() {
@@ -545,9 +558,15 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         keys.insert(TeamKey.generate(), at: 0)
         engine.emergencyKeys = Array(keys.prefix(4))
         saveTeamKeys()
+        noteTeamKeyChanged()
+    }
+
+    private func noteTeamKeyChanged() {
+        teamKeyCheckCode = engine.emergencyKeys.first?.checkCode ?? ""
     }
 
     private func loadTeamKeys() {
+        defer { noteTeamKeyChanged() }
         guard let data = TAKCredentialStore.load(account: "team-keys"),
               let texts = try? JSONDecoder().decode([String].self, from: data)
         else { return }
