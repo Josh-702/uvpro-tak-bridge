@@ -19,15 +19,29 @@ public struct TeamKey: Equatable {
         TeamKey(bytes: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
     }
 
+    /// Off-air share envelope. This string is the key. It is never an AX.25 frame.
     public var shareText: String {
         "UVBKEY1.\(id.base64EncodedString()).\(bytes.base64EncodedString())"
     }
 
+    /// Eight hex characters from the key id, grouped so two operators can compare them aloud.
+    /// The same four bytes are the key id on the air. They are not enough to decrypt.
+    public var checkCode: String {
+        let hex = Hex.encode(id)
+        guard hex.count == 8 else { return hex }
+        let split = hex.index(hex.startIndex, offsetBy: 4)
+        return "\(hex[..<split]) \(hex[split...])"
+    }
+
+    /// Accepts the share text with surrounding or wrapped whitespace. Rejects anything
+    /// that is not `UVBKEY1`, a 4-byte id, and the 32 key bytes that hash to that id.
     public static func parseShareText(_ text: String) -> TeamKey? {
-        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ".")
+        let compact = String(text.filter { !$0.isWhitespace })
+        let parts = compact.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 3, parts[0] == "UVBKEY1",
               let id = Data(base64Encoded: String(parts[1])),
               let bytes = Data(base64Encoded: String(parts[2])),
+              id.count == 4,
               bytes.count == 32
         else { return nil }
         let key = TeamKey(bytes: bytes)

@@ -43,6 +43,12 @@ public enum OperatorHint {
 
     public static let emergencyEncryptionWarning =
         "Normal amateur operation prohibits encryption, 47 CFR 97.113(a)(4). In an emergency, 47 CFR 97.403 allows any means necessary for the immediate safety of life or property. You are responsible for that decision. The callsign stays in the clear. This switch does nothing in public APRS mode."
+
+    public static let teamKeyShareWarning =
+        "Anyone who scans this QR code can read the team's encrypted traffic. Show it only to a teammate. A screenshot or a copy of the text is the key, so do not save it to Photos or send it outside the team. The key is not transmitted. The callsign on the air stays in the clear."
+
+    public static let teamKeyCheckHint =
+        "Compare this check code with the other phone. The codes match when both phones hold the same key. The check code is not the key."
 }
 
 public enum Hex {

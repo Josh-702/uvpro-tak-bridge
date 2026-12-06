@@ -16,6 +16,12 @@ Latitude is `DDMM.mm` plus `N` or `S`. Longitude is `DDDMM.mm` plus `E` or `W`. 
 
 The destination call is `APRS`. The source is the operator's callsign and SSID, and that callsign stays in the clear. Team mode, the default, uses an empty digipeater path. Public APRS uses `WIDE1-1,WIDE2-1`. There is no APRS-IS client. Emergency encryption, off until the operator accepts the Part 97 warning, seals only the information field with AES-256-GCM. The shared vector's transmit frame is the KISS hex for `WA7BRM-7>APRS,WIDE1-1,WIDE2-1:=3610.19N/11508.39W[LV`. That callsign is an example in the test file, not a default. The settings field ships blank, and the Part 97 guard refuses to transmit until a real callsign is set.
 
+## Team key, off the air
+
+A sealed information field is the four ASCII bytes `UVB1`, then the 4-byte key id, then the AES-256-GCM combined box. The key id is the first 4 bytes of SHA-256 of the 32 key bytes. That layout is the on-air format. Sharing a key does not change it, and the share text does not belong in `testdata/on-air-vectors.json`.
+
+Phones on a team have to hold the same 32 bytes or they cannot open each other's payloads. iOS shares those bytes off the air. The share text is `UVBKEY1.` plus the base64 key id, plus the base64 key. Settings shows that text as a QR code, and can import a scan or a paste. The QR code is the key. Anyone who scans it can read the team's encrypted traffic. The key id is also shown as an 8-character check code, `XXXX XXXX`, so the two operators can compare before the receiving phone replaces its key. The check code is the key id. It is not enough to decrypt. The share text is not an AX.25 frame, it is not written to the transmit log, and it is not written to the encryption audit.
+
 A direct message is the standard 67-character APRS message. The addressee is padded to 9 characters:
 
 ```

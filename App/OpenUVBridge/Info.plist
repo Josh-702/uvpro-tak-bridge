@@ -26,6 +26,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Open UV Bridge uses the camera to scan a teammate's team-key QR code so both phones can read the same encrypted traffic. The camera is not used for anything else.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Open UV Bridge uses Bluetooth to reach your radio's KISS TNC so APRS stations and messages can show up in iTAK.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
