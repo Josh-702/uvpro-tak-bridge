@@ -57,6 +57,9 @@ final class TeamTests: XCTestCase {
         config.rosterCallsigns = ["N0CALL"]
         let engine = BridgeEngine(config: config)
         engine.emergencyKeys = [key]
+        // Delivery to TAK only happens while a local client is connected.
+        // Without this, decrypted XML is queued and the effect stays empty.
+        _ = engine.localClientDidConnect(now: t0)
         _ = engine.radioDidConnect(now: t0)
         let sent = engine.ingestLocalXML(chat("WA7BRM", "N0CALL", "on team"), now: t0)
         let ax = try XCTUnwrap(AX25Frame.decode(KISSStreamDecoder().append(sent.radioFrames[0])[0].payload))
@@ -66,6 +69,7 @@ final class TeamTests: XCTestCase {
 
         let heard = engine.ingestKISS(kissFrame(source: "N0CALL", info: sealed), now: t0.addingTimeInterval(10))
         XCTAssertFalse(heard.localXML.isEmpty)
+        XCTAssertTrue(heard.localXML.contains { $0.contains("callsign=\"N0CALL\"") })
         let stranger = engine.ingestKISS(kissFrame(source: "W1AW", info: sealed), now: t0.addingTimeInterval(20))
         XCTAssertTrue(stranger.localXML.isEmpty)
     }
