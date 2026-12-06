@@ -75,6 +75,10 @@ platform :ios do
       build_configurations: ["Release"]
     )
 
+    # Do not pass codesigning_identity or other signing xcargs to gym. Those
+    # leak onto SPM package targets, and under Xcode 27 the swift-crypto
+    # resource bundle then fails with "requires a development team". Manual
+    # signing is already set on the OpenUVBridge target above.
     gym(
       project: "OpenUVBridge.xcodeproj",
       scheme: "OpenUVBridge",
@@ -82,7 +86,6 @@ platform :ios do
       export_method: "app-store",
       output_directory: "build",
       clean: true,
-      codesigning_identity: "Apple Distribution",
       export_team_id: ENV.fetch("APPLE_TEAM_ID"),
       export_options: {
         method: "app-store",
@@ -94,10 +97,20 @@ platform :ios do
       }
     )
 
-    pilot(
-      api_key: api_key,
-      skip_waiting_for_build_processing: true,
-      ipa: Actions.lane_context[SharedValues::IPA_OUTPUT_PATH]
-    )
+    archive = lane_context[SharedValues::XCODEBUILD_ARCHIVE]
+    app = File.join(archive, "Products/Applications/OpenUVBridge.app")
+    sdk = `defaults read "#{app}/Info" DTSDKName`.strip
+    UI.message("DTSDKName=#{sdk}")
+    UI.user_error!("Expected DTSDKName iphoneos27.x, got #{sdk}") unless sdk.start_with?("iphoneos27.")
+
+    if ENV["SKIP_TESTFLIGHT_UPLOAD"].to_s.downcase == "true"
+      UI.success("Signed archive finished; skipping TestFlight upload.")
+    else
+      pilot(
+        api_key: api_key,
+        skip_waiting_for_build_processing: true,
+        ipa: Actions.lane_context[SharedValues::IPA_OUTPUT_PATH]
+      )
+    end
   end
 end

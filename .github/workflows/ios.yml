@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload to TestFlight (false = signed archive only)"
+        type: boolean
+        default: true
 
 jobs:
   core:
@@ -128,7 +133,7 @@ jobs:
           MATCH_GIT_TOKEN: ${{ secrets.MATCH_GIT_TOKEN }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash scripts/ci/check-certs-repo.sh
-      - name: Upload to TestFlight
+      - name: Sign the archive, and upload to TestFlight when requested
         if: >-
           steps.signing.outputs.ready == 'true' &&
           (github.event_name == 'workflow_dispatch' ||
@@ -141,6 +146,7 @@ jobs:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_TOKEN: ${{ secrets.MATCH_GIT_TOKEN }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SKIP_TESTFLIGHT_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload == false }}
         run: |
           set -euo pipefail
           # shellcheck source=scripts/ci/signing-env.sh
